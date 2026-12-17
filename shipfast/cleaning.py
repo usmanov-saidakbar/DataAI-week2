@@ -95,6 +95,11 @@ def clean_shipments(raw: pd.DataFrame, carriers: list[dict], cities: dict) -> tu
         if value=='canceled':
             return 'cancelled'
         return value
+    def phone_check(value):
+        try:
+            return normalize_phone(value)
+        except ValueError:
+            return None
 
     #BAD DATE
     parsed = raw[['created_at','promised_date']].apply(
@@ -159,8 +164,24 @@ def clean_shipments(raw: pd.DataFrame, carriers: list[dict], cities: dict) -> tu
     ])
 
     rejects = rejects.sort_values("row").reset_index(drop=True)
+
+    #clean
+    clean = raw.copy()
+    clean['customer_phone'] = clean['customer_phone'].map(phone_check)
+
+    clean["created_at"] = clean["created_at"].map(parse_datetime)
+    clean["updated_at"] = clean["updated_at"].map(parse_datetime)
+    clean["promised_date"] = clean["promised_date"].map(parse_date)
     
-    return raw, rejects    
+    clean['weight_kg'] = clean['weight_kg'].map(weight_check)
+    clean['cost'] = clean['cost'].map(parse_amount)
+    clean['carrier_code'] = clean['carrier_code'].str.strip().str.upper()
+    clean['currency'] = clean['currency'].str.strip().str.upper()
+    clean['status'] = clean['status'].map(normalize_status)
+    clean['origin_city'] = clean['origin_city'].str.strip().str.casefold().map(city_lookup)
+    clean['dest_city'] = clean['dest_city'].str.strip().str.casefold().map(city_lookup)
+    clean = clean[CLEAN_COLUMNS].sort_values('shipment_id').reset_index(drop=True)
+    return clean, rejects    
 
 
 
